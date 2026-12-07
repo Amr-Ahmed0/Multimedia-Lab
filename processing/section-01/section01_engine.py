@@ -1,10 +1,14 @@
 # ============================================================================
 # Course: Multimedia Systems & Programming
-# Session: 01 - Digital Sound - Processing Core Engine (Python only)
+# Session: 01 - Digital Sound: Synthesis, Sampling, Quantization & DAC
 # Instructor: Eng. Muhammad Ali Abdul Kareem - Sinai University
 # ============================================================================
-# Every number shown on the Session 01 page is computed here with NumPy.
-# The browser only draws what this module returns.
+# This file is the lecture code (session03_digital_sound.py) itself: the same
+# formulas, the same variable names, the same NumPy lines, step by step.
+# Each step is wrapped in one small function so the web page can call it and
+# draw the result in the browser. plt.show() cannot run on a server, so every
+# step returns its arrays instead of opening a window.
+# ============================================================================
 
 import io
 import wave
@@ -14,30 +18,38 @@ import numpy as np
 AUDIO_RATE = 44100
 
 
-def analog_wave(freq, duration, num_points=500):
-    """y(t) = sin(2*pi*f*t), same as np.linspace(0, duration, 500) in the script."""
-    t = np.linspace(0, duration, num_points)
-    return t, np.sin(2 * np.pi * freq * t)
+# ============================================================================
+# 1. SINE WAVE - ANALOG SIGNAL SIMULATION
+# ============================================================================
+def analog_wave(freq=5, duration=1.0, num_points=500):
+    t = np.linspace(0, duration, num_points)      # lecture: np.linspace(0, 1.0, 500)
+    sine = np.sin(2 * np.pi * freq * t)
+    return t, sine
 
 
-def gain_wave(y, gain):
-    """Loudness: multiply by a scalar gain."""
-    loud = y * gain
+# ============================================================================
+# 2. LOUDNESS - MULTIPLY BY A GAIN
+# ============================================================================
+def gain_wave(sine, gain=2.0):
+    loud = sine * gain
     max_abs = float(np.max(np.abs(loud)))
-    return loud, max_abs, bool(max_abs > 1.0001)
+    return loud, max_abs, bool(max_abs > 1.0)     # > 1.0 means clipping
 
 
-def sample_signal(freq, fs, duration):
-    """ADC time discretization: n/Fs for n = 0 .. floor(Fs*D) - 1."""
-    n = int(np.floor(fs * duration + 1e-9))
-    t_s = np.arange(n) / fs
+# ============================================================================
+# 3. SAMPLING - CUT THE TIME AXIS
+# ============================================================================
+def sample_signal(freq=5, fs=25, duration=1.0):
+    # lecture: t_s = np.linspace(0, 1.0, fs, endpoint=False)
+    t_s = np.linspace(0, duration, int(fs * duration), endpoint=False)
     sampled = np.sin(2 * np.pi * freq * t_s)
+
+    # Nyquist check: the sampling rate must be more than twice the frequency
     nyquist_rate = 2 * freq
     if fs < nyquist_rate:
         status = "aliasing"
-        alias = abs(fs - freq)
         message = ("Aliasing! (Under-sampled: Fs < 2×f). Signal folds back to "
-                   f"apparent ~{alias:.1f} Hz ghost tone.")
+                   f"apparent ~{abs(fs - freq):.1f} Hz ghost tone.")
     elif fs == nyquist_rate:
         status = "boundary"
         message = (f"Exact Nyquist Limit (Fs = 2×f = {nyquist_rate} Hz). Theoretically minimum; "
@@ -45,45 +57,47 @@ def sample_signal(freq, fs, duration):
     else:
         status = "safe"
         message = "OK (Safe, No Aliasing: Fs > 2×f). The signal is accurately captured."
-    return t_s, sampled, {
-        "num_samples": n,
-        "nyquist_rate": nyquist_rate,
-        "status": status,
-        "message": message,
-    }
+
+    info = {"num_samples": len(t_s), "nyquist_rate": nyquist_rate,
+            "status": status, "message": message}
+    return t_s, sampled, info
 
 
-def quantize(sampled, bits):
-    """levels = 2^bits; x = (s+1)/2*(levels-1); q = round(x)/(levels-1)*2-1."""
+# ============================================================================
+# 4. QUANTIZATION - CUT THE AMPLITUDE AXIS
+# ============================================================================
+def quantize(sampled, bits=3):
     levels = 2 ** bits
     x = (sampled + 1) / 2 * (levels - 1)
-    # JavaScript's Math.round and np.round differ on .5; use floor(x + 0.5) for the course behaviour.
-    q = np.floor(x + 0.5) / (levels - 1) * 2 - 1
-    err = np.abs(sampled - q)
-    return q, {
-        "levels": levels,
-        "bits": bits,
-        "step_size": 2 / (levels - 1) if levels > 1 else 2.0,
-        "mae": float(err.mean()) if len(err) else 0.0,
-        "max_error": float(err.max()) if len(err) else 0.0,
-    }
+    quantized = np.round(x) / (levels - 1) * 2 - 1
+    err = np.abs(sampled - quantized)
+    info = {"levels": levels, "bits": bits, "step_size": 2 / (levels - 1),
+            "mae": float(err.mean()) if len(err) else 0.0,
+            "max_error": float(err.max()) if len(err) else 0.0}
+    return quantized, info
 
 
-def zero_order_hold(t_s, q, duration):
-    """DAC reconstruction: hold each quantized sample until the next clock pulse."""
+# ============================================================================
+# 5. DAC - REBUILD WITH ZERO-ORDER HOLD (STEP PLOT)
+#    lecture: plt.step(t_s, quantized, where='post')
+#    here the same steps are returned as (x, y) pairs for the browser to draw
+# ============================================================================
+def zero_order_hold(t_s, quantized, duration):
     n = len(t_s)
     if n == 0:
         return [], []
-    t_end = np.append(t_s[1:], duration)
+    t_end = np.append(t_s[1:], duration)          # each sample is held until the next one
     t_step = np.empty(2 * n)
     y_step = np.empty(2 * n)
     t_step[0::2], t_step[1::2] = t_s, t_end
-    y_step[0::2], y_step[1::2] = q, q
+    y_step[0::2], y_step[1::2] = quantized, quantized
     return t_step, y_step
 
 
+# ============================================================================
+# 6. ONE RUN OF THE WHOLE LECTURE FOR THE PAGE CONTROLS
+# ============================================================================
 def full_signal(freq=5, duration=1.0, gain=2.0, fs=25, bits=3):
-    """Everything the Session 01 page needs for one set of controls."""
     if not (1 <= freq <= 100):
         raise ValueError("frequency must be between 1 and 100 Hz")
     if not (0.5 <= duration <= 5):
@@ -94,30 +108,32 @@ def full_signal(freq=5, duration=1.0, gain=2.0, fs=25, bits=3):
         raise ValueError("fs must be between 2 and 2000 Hz")
     if not (1 <= bits <= 16):
         raise ValueError("bits must be between 1 and 16")
-    t, y = analog_wave(freq, duration)
-    loud, max_abs, exceeds = gain_wave(y, gain)
-    t_s, sampled, nyq = sample_signal(freq, fs, duration)
-    q, qinfo = quantize(sampled, bits)
-    t_step, y_step = zero_order_hold(t_s, q, duration)
+
+    t, sine = analog_wave(freq, duration)                       # 1
+    loud, max_abs, exceeds = gain_wave(sine, gain)              # 2
+    t_s, sampled, nyquist = sample_signal(freq, fs, duration)    # 3
+    quantized, qinfo = quantize(sampled, bits)                  # 4
+    t_step, y_step = zero_order_hold(t_s, quantized, duration)   # 5
+
     r = lambda a: np.round(np.asarray(a, dtype=float), 6).tolist()
     return {
         "params": {"freq": freq, "duration": duration, "gain": gain, "fs": fs, "bits": bits},
-        "analog": {"t": r(t), "y": r(y)},
+        "analog": {"t": r(t), "y": r(sine)},
         "gain": {"y": r(loud), "max_abs": max_abs, "exceeds_range": exceeds},
-        "sampled": {"t": r(t_s), "y": r(sampled), **nyq},
-        "quantized": {"y": r(q), **qinfo},
+        "sampled": {"t": r(t_s), "y": r(sampled), **nyquist},
+        "quantized": {"y": r(quantized), **qinfo},
         "dac": {"t": r(t_step), "y": r(y_step)},
     }
 
 
-def audible_frequency(freq):
-    """5 Hz is infrasonic: scale low classroom frequencies by 40 so the pitch is audible."""
-    return freq if freq >= 20 else freq * 40
-
-
+# ============================================================================
+# 7. THE LISTEN BUTTON - NOT FROM THE LECTURE
+#    The lecture has no audio file; the page needs a real WAV, so the sampled
+#    tone is written as 16-bit mono. 5 Hz is infrasonic, so low classroom
+#    frequencies are scaled by 40 to make the pitch audible.
+# ============================================================================
 def make_wav(freq=5, gain=1.0, seconds=2.0):
-    """A sine tone as 16-bit mono WAV bytes (whole cycles, so it loops without a click)."""
-    f = audible_frequency(freq)
+    f = freq if freq >= 20 else freq * 40
     cycles = max(1, int(round(f * seconds)))
     n = int(round(cycles * AUDIO_RATE / f))
     t = np.arange(n) / AUDIO_RATE
@@ -132,22 +148,26 @@ def make_wav(freq=5, gain=1.0, seconds=2.0):
     return buf.getvalue()
 
 
+# ============================================================================
+# 8. CHECKS & STUDENT PRACTICE SOLUTIONS
+# ============================================================================
 def exercises():
-    """The three student tasks from session_01_digital_sound.py."""
     freq = 5
-    t, wave_ = analog_wave(freq, 1.0)
-    quiet = wave_ * 0.5
-    ex2 = []
+    t, wave = analog_wave(freq, 1.0)
+
+    # Check 1: Quieter wave
+    quiet = wave * 0.5
+
+    # Student Task: Nyquist Aliasing
+    nyquist = []
     for fs in (7, 10, 30):
-        ex2.append({
-            "fs": fs,
-            "strict_ok": bool(fs > 2 * freq),
-            "theory_ok": bool(fs >= 2 * freq),
-            "status": "OK (Safe, No Aliasing)" if fs > 2 * freq else "Aliasing!",
-        })
-    ex3 = [{"bits": b, "levels": 2 ** b} for b in (1, 3, 8)]
-    return {
-        "task1": {"max_amplitude": round(float(quiet.max()), 2)},
-        "task2": {"freq": freq, "nyquist_rate": 2 * freq, "results": ex2},
-        "task3": {"results": ex3},
-    }
+        ok = fs > 2 * freq
+        nyquist.append({"fs": fs, "strict_ok": bool(ok), "theory_ok": bool(fs >= 2 * freq),
+                        "status": "OK (Safe, No Aliasing)" if ok else "Aliasing!"})
+
+    # Student Task: Quantization Levels
+    levels = [{"bits": bits, "levels": 2 ** bits} for bits in (1, 3, 8)]
+
+    return {"task1": {"max_amplitude": round(float(quiet.max()), 2)},
+            "task2": {"freq": freq, "nyquist_rate": 2 * freq, "results": nyquist},
+            "task3": {"results": levels}}

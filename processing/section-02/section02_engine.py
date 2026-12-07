@@ -1,16 +1,19 @@
 # ============================================================================
 # Course: Multimedia Systems & Programming
-# Session: 02 - Digital Images with OpenCV - Processing Core Engine (Python only)
+# Session: 02 - Digital Images with OpenCV & Matplotlib
 # Instructor: Eng. Muhammad Ali Abdul Kareem - Sinai University
 # ============================================================================
-# Matrix inspection, grayscale (ITU-R 601), cv2.threshold, cv2.resize, cv2.rotate
-# and the Matplotlib display demo. The browser only shows the results.
+# This file is the lecture code (session04_digital_images.py) itself: the same
+# OpenCV and Matplotlib calls, the same variable names, step by step. Each step
+# is wrapped in one small function so the web page can call it. plt.show()
+# cannot run on a server, so the Matplotlib figure is saved as a PNG instead.
+# ============================================================================
 
 import io
 
 import cv2
 import matplotlib
-matplotlib.use("Agg")
+matplotlib.use("Agg")   # server: draw off-screen, no window
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -28,23 +31,21 @@ ROTATION_NAMES = {
 MAX_RESIZE = 4000
 
 
-def to_gray(bgr):
-    """cv2.cvtColor(img, cv2.COLOR_BGR2GRAY): 0.299 R + 0.587 G + 0.114 B."""
-    return cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-
-
-def pixel_info(bgr, x, y):
+# ============================================================================
+# 1. INSPECT THE NUMPY ARRAY (img.shape, img[y][x])
+# ============================================================================
+def pixel_info(bgr, x=0, y=0):
     h, w = bgr.shape[:2]
-    x = int(min(max(x, 0), w - 1))
+    x = int(min(max(x, 0), w - 1))      # keep the clicked pixel inside the image
     y = int(min(max(y, 0), h - 1))
-    b, g, r = (int(v) for v in bgr[y, x])
-    gray = int(to_gray(bgr[y:y + 1, x:x + 1])[0, 0])
-    return {"x": x, "y": y, "bgr": [b, g, r], "rgb": [r, g, b], "gray": gray,
-            "hex": "#%02X%02X%02X" % (r, g, b)}
+    b, g, r = bgr[y, x]                 # lecture: img[0][0] -> [B, G, R]
+    gray = int(cv2.cvtColor(bgr[y:y + 1, x:x + 1], cv2.COLOR_BGR2GRAY)[0, 0])
+    return {"x": x, "y": y, "bgr": [int(b), int(g), int(r)], "rgb": [int(r), int(g), int(b)],
+            "gray": gray, "hex": "#%02X%02X%02X" % (int(r), int(g), int(b))}
 
 
 def channel_view(bgr, channel):
-    """Keep one colour channel, zero the others (still shown as BGR for encoding)."""
+    """Show one colour channel on its own (page feature, not from the lecture)."""
     if channel == "all":
         return bgr
     idx = {"b": 0, "g": 1, "r": 2}[channel]
@@ -53,91 +54,121 @@ def channel_view(bgr, channel):
     return out
 
 
-def binary(bgr, threshold):
-    """cv2.threshold(gray, T, 255, THRESH_BINARY)."""
-    _, bw = cv2.threshold(to_gray(bgr), int(threshold), 255, cv2.THRESH_BINARY)
-    return bw
+# ============================================================================
+# 2. GRAYSCALE CONVERSION & 3. BINARY THRESHOLD
+# ============================================================================
+def to_gray(bgr):
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    return gray
 
 
-def resize(bgr, width, height):
+def binary(bgr, threshold=127):
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    _, binary_image = cv2.threshold(gray, int(threshold), 255, cv2.THRESH_BINARY)
+    return binary_image
+
+
+# ============================================================================
+# 4. RESIZE & 5. ROTATE
+# ============================================================================
+def resize(bgr, width=300, height=300):
     if not (1 <= width <= MAX_RESIZE and 1 <= height <= MAX_RESIZE):
         raise ValueError(f"Width and height must be between 1 and {MAX_RESIZE} px")
-    return cv2.resize(bgr, (int(width), int(height)))
+    resized = cv2.resize(bgr, (int(width), int(height)))   # cv2.resize takes (Width, Height)
+    return resized
 
 
-def rotate(bgr, angle):
+def rotate(bgr, angle=90):
     if angle == 0:
         return bgr
     if angle not in ROTATIONS:
         raise ValueError("Angle must be 0, 90, 180 or 270")
-    return cv2.rotate(bgr, ROTATIONS[angle])
+    rotated = cv2.rotate(bgr, ROTATIONS[angle])
+    return rotated
 
 
+# ============================================================================
+# 6. PLOT WITH MATPLOTLIB (cv2.cvtColor, title, cmap, axis)
+# ============================================================================
 def matplotlib_figure(bgr, figure_type="binary", colormap="gray", color_order="RGB",
                       axis_visible=False, threshold=127):
-    """Render the plt.imshow demo as a real Matplotlib PNG. Returns (png_bytes, explanation_key)."""
-    rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
-    gray = to_gray(bgr)
+    """The lecture's plt.imshow demo, saved as PNG bytes. Returns (png_bytes, key)."""
+    img_rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)     # Matplotlib expects RGB
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+
     fig, ax = plt.subplots(figsize=(6, 3.4), dpi=110)
-    fig.patch.set_facecolor("#0E1218")
-    ax.set_facecolor("#0E1218")
     key = "optimal"
-    if figure_type == "binary":
-        data = binary(bgr, threshold)
-        cmap = colormap
-        title = ("3. Binary Threshold Image (cmap='gray')" if colormap == "gray"
-                 else "Binary Threshold with Default Colormap (viridis)")
-        ax.imshow(data, cmap="gray" if colormap == "gray" else None, vmin=0, vmax=255)
+
+    if figure_type == "gray":
+        # 2. Grayscale (cmap='gray' is essential!)
+        ax.imshow(gray, cmap="gray" if colormap == "gray" else None)
+        ax.set_title('Grayscale (cmap="gray")' if colormap == "gray"
+                     else "Grayscale with the default colormap (viridis)")
         if colormap != "gray":
             key = "viridis"
-    elif figure_type == "gray":
-        title = ("2. Grayscale Image (cmap='gray')" if colormap == "gray"
-                 else "Grayscale Image with Default Heatmap (viridis)")
-        ax.imshow(gray, cmap="gray" if colormap == "gray" else None, vmin=0, vmax=255)
+
+    elif figure_type == "binary":
+        # 3. Binary Threshold
+        _, binary_image = cv2.threshold(gray, int(threshold), 255, cv2.THRESH_BINARY)
+        ax.imshow(binary_image, cmap="gray" if colormap == "gray" else None)
+        ax.set_title("Binary Threshold (T=%d, cmap='gray')" % int(threshold) if colormap == "gray"
+                     else "Binary Threshold with the default colormap (viridis)")
         if colormap != "gray":
             key = "viridis"
+
+    elif color_order == "BGR":
+        # The trap: OpenCV gives BGR, Matplotlib reads it as RGB -> red and blue swap
+        ax.imshow(bgr)
+        ax.set_title("Raw OpenCV image in Matplotlib (red and blue swapped)")
+        key = "bgr"
+
     else:
-        if color_order == "BGR":
-            title = "Raw OpenCV Image in Matplotlib (BGR Inverted Red/Blue)"
-            ax.imshow(bgr)  # BGR array interpreted as RGB
-            key = "bgr"
-        else:
-            title = "1. Original Image (RGB Converted)"
-            ax.imshow(rgb)
+        # 1. Color Image (RGB)
+        ax.imshow(img_rgb)
+        ax.set_title("Original (RGB)")
+
     if key == "optimal" and axis_visible:
         key = "axis"
-    ax.set_title(title, color="#F0F6FC", fontsize=10)
     if axis_visible:
-        ax.tick_params(colors="#8B949E", labelsize=7)
-        for s in ax.spines.values():
-            s.set_color("#30363D")
+        ax.tick_params(labelsize=7)     # axis coordinates stay visible
     else:
-        ax.axis("off")
+        ax.axis("off")                  # hides x & y coordinate ticks
+
     fig.tight_layout()
     buf = io.BytesIO()
-    fig.savefig(buf, format="png", facecolor=fig.get_facecolor())
+    fig.savefig(buf, format="png")
     plt.close(fig)
     return buf.getvalue(), key
 
 
+# ============================================================================
+# 7. STUDENT PRACTICE TASK SOLUTION
+# ============================================================================
 def student_tasks(bgr):
-    """The four student tasks of session02_digital_images.py."""
-    gray = to_gray(bgr)
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     total = int(gray.size)
-    b100 = binary(bgr, 100)
-    b127 = binary(bgr, 127)
-    w100 = int(np.count_nonzero(b100))
-    w127 = int(np.count_nonzero(b127))
+
+    # 1. Threshold at 100 (compare with the 127 threshold above)
+    _, binary_100 = cv2.threshold(gray, 100, 255, cv2.THRESH_BINARY)
+    _, binary_127 = cv2.threshold(gray, 127, 255, cv2.THRESH_BINARY)
+    white_100 = int(np.count_nonzero(binary_100))
+    white_127 = int(np.count_nonzero(binary_127))
+
+    # 2. Resize to (150, 150)
+    task_resized = cv2.resize(bgr, (150, 150))
+
+    # 3. Rotate 180 degrees (and 90 to compare the shapes)
+    task_rotated = cv2.rotate(bgr, cv2.ROTATE_180)
+    task_rotated_90 = cv2.rotate(bgr, cv2.ROTATE_90_CLOCKWISE)
     h, w = bgr.shape[:2]
-    r150 = cv2.resize(bgr, (150, 150))
-    r180 = cv2.rotate(bgr, cv2.ROTATE_180)
-    r90 = cv2.rotate(bgr, cv2.ROTATE_90_CLOCKWISE)
+
     return {
-        "task1": {"total": total, "white_100": w100, "white_127": w127,
-                  "pct_100": round(w100 / total * 100, 1), "pct_127": round(w127 / total * 100, 1),
-                  "more_white": w100 - w127, "passed": bool(w100 >= w127)},
-        "task2": {"shape": list(r150.shape), "passed": r150.shape == (150, 150, 3)},
-        "task3": {"shape_180": list(r180.shape), "shape_90": list(r90.shape),
-                  "passed": bool(r180.shape == bgr.shape and r90.shape[:2] == (w, h))},
+        "task1": {"total": total, "white_100": white_100, "white_127": white_127,
+                  "pct_100": round(white_100 / total * 100, 1),
+                  "pct_127": round(white_127 / total * 100, 1),
+                  "more_white": white_100 - white_127, "passed": bool(white_100 >= white_127)},
+        "task2": {"shape": list(task_resized.shape), "passed": task_resized.shape == (150, 150, 3)},
+        "task3": {"shape_180": list(task_rotated.shape), "shape_90": list(task_rotated_90.shape),
+                  "passed": bool(task_rotated.shape == bgr.shape and task_rotated_90.shape[:2] == (w, h))},
         "task4": {"cmap": "gray", "axis": "off", "passed": True},
     }

@@ -9,11 +9,11 @@ From the project root:
 ```bash
 pip install -r processing/backend/requirements.txt
 python processing/backend/main.py
-# or: uvicorn main:app --app-dir processing/backend --port 8000
+# or: uvicorn main:app --app-dir processing/backend --port 8001
 ```
 
-- Website: http://localhost:8000
-- Interactive API docs: http://localhost:8000/docs
+- Website: http://localhost:8001
+- Interactive API docs: http://localhost:8001/docs
 
 ## Endpoints
 

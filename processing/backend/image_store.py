@@ -15,9 +15,8 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SAMPLE_PATH = os.path.join(ROOT, "frontend", "assets", "images", "hero_landscape.jpg")
-# Limits can be lowered on small free hosts through environment variables.
-MAX_STORED = int(os.environ.get("MAX_STORED", "24"))
-MAX_PIXELS = int(os.environ.get("MAX_PIXELS", "40000000"))
+MAX_STORED = 24
+MAX_PIXELS = 40_000_000
 DISPLAY_MAX_SIDE = 1000
 
 _store = OrderedDict()
@@ -39,7 +38,7 @@ def decode_bytes(data):
     if img is None:
         raise ValueError("Could not decode the image. Use PNG, JPG or WebP.")
     if img.shape[0] * img.shape[1] > MAX_PIXELS:
-        raise ValueError(f"Image is too large (over {MAX_PIXELS / 1e6:.1f} megapixels). Use a smaller image.")
+        raise ValueError("Image is too large (over 40 megapixels).")
     return img
 
 

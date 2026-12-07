@@ -7,7 +7,7 @@
 #     uvicorn main:app --app-dir processing/backend --port 8000
 # or:
 #     python processing/backend/main.py
-# Then open http://localhost:8000
+# Then open http://localhost:8001
 # ============================================================================
 
 import os
@@ -89,7 +89,7 @@ async def api_root():
     }
 
 
-@app.api_route("/api/health", methods=["GET", "HEAD"])
+@app.get("/api/health")
 async def health_check():
     return {"status": "online", "sections": ["section-01", "section-02", "section-03", "section-04", "section-05", "section-06", "section-07"]}
 
@@ -105,8 +105,4 @@ app.mount("/", StaticFiles(directory=FRONTEND_DIR), name="frontend")
 
 if __name__ == "__main__":
     import uvicorn
-    # Locally: 127.0.0.1:8000. On a host (Render, Docker, ...) the platform sets PORT,
-    # so listen on all interfaces there. HOST can override both.
-    port = int(os.environ.get("PORT", "8000"))
-    host = os.environ.get("HOST", "0.0.0.0" if "PORT" in os.environ else "127.0.0.1")
-    uvicorn.run(app, host=host, port=port)
+    uvicorn.run(app, host="127.0.0.1", port=8001)

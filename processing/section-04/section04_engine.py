@@ -1,82 +1,119 @@
 # ============================================================================
 # Course: Multimedia Systems & Programming
-# Session: 04 - Color Models (CMY & CMYK) - Processing Core Engine
+# Session: 04 - Color Models: CMY & CMYK with Python & OpenCV
 # Instructor: Eng. Muhammad Ali Abdul Kareem - Sinai University
+# ============================================================================
+# This file is the lecture code (session06_color_models.py) itself: the same
+# subtractive formulas, the same cv2.split / cv2.merge lines, the same eps
+# guard, the same single-pixel rgb_to_cmyk task. Each step is wrapped in one
+# small function so the web page can call it. plt.show() cannot run on a
+# server, so the page draws the four ink separations in the browser.
 # ============================================================================
 
 import cv2
 import numpy as np
 
-EPS = 1e-10
 
-
+# ============================================================================
+# 1. READ IMAGE (the lecture's synthetic fallback when no photo is found)
+# ============================================================================
 def synthetic_image():
-    """300x300 BGR test image: red, green, blue, yellow quadrants + white circle."""
-    img = np.zeros((300, 300, 3), dtype=np.uint8)
-    img[:150, :150] = [0, 0, 255]
-    img[:150, 150:] = [0, 255, 0]
-    img[150:, :150] = [255, 0, 0]
-    img[150:, 150:] = [0, 255, 255]
-    cv2.circle(img, (150, 150), 45, [255, 255, 255], -1)
-    return img
+    bgr_image = np.zeros((300, 300, 3), dtype=np.uint8)
+    bgr_image[:150, :150] = [0, 0, 255]     # Red (OpenCV BGR order)
+    bgr_image[:150, 150:] = [0, 255, 0]     # Green
+    bgr_image[150:, :150] = [255, 0, 0]     # Blue
+    bgr_image[150:, 150:] = [0, 255, 255]   # Yellow
+    cv2.circle(bgr_image, (150, 150), 45, [255, 255, 255], -1)  # White center circle
+    return bgr_image
 
 
 def decode_image(image_bytes=None):
-    """Decode uploaded bytes to a BGR image; None -> synthetic test image."""
+    """cv2.imread like the lecture; uploaded bytes, or the synthetic image."""
     if image_bytes is None:
         return synthetic_image()
-    arr = np.frombuffer(image_bytes, np.uint8)
-    img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
-    if img is None:
+    bgr_image = cv2.imdecode(np.frombuffer(image_bytes, np.uint8), cv2.IMREAD_COLOR)
+    if bgr_image is None:
         raise ValueError("Could not decode image bytes")
-    return img
+    return bgr_image
 
 
-def bgr_to_cmy(bgr):
-    """CMY = 1 - RGB. Returns uint8 (H, W, 3) in C, M, Y order."""
-    b, g, r = cv2.split(bgr / 255.0)
-    cmy = cv2.merge([1.0 - r, 1.0 - g, 1.0 - b])
-    return np.round(cmy * 255.0).astype(np.uint8)
+# ============================================================================
+# 2. CMY COLOR MODEL (SUBTRACTIVE MODEL - 3 CHANNELS)
+# ============================================================================
+def bgr_to_cmy(bgr_image):
+    bgr_normalized = bgr_image / 255.0
+    B, G, R = cv2.split(bgr_normalized)
+
+    C = 1.0 - R     # Cyan absorbs Red
+    M = 1.0 - G     # Magenta absorbs Green
+    Y = 1.0 - B     # Yellow absorbs Blue
+
+    cmy_image = cv2.merge([C, M, Y])
+    cmy_uint8 = np.round(cmy_image * 255.0).astype(np.uint8)
+    return cmy_uint8
 
 
-def bgr_to_cmyk(bgr):
-    """Returns float arrays (c, m, y, k) in [0, 1]. K = 1 - max(R, G, B)."""
-    rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB) / 255.0
-    r, g, b = cv2.split(rgb)
+# ============================================================================
+# 3. CMYK COLOR MODEL (PRINTING MODEL - 4 CHANNELS)
+# ============================================================================
+def bgr_to_cmyk(bgr_image):
+    rgb_image = cv2.cvtColor(bgr_image, cv2.COLOR_BGR2RGB)
+    rgb_normalized = rgb_image / 255.0
+    r, g, b = cv2.split(rgb_normalized)
+
+    # K = 1 - max(R, G, B)
     k = 1.0 - np.maximum(np.maximum(r, g), b)
-    d = 1.0 - k + EPS
-    return (1.0 - r - k) / d, (1.0 - g - k) / d, (1.0 - b - k) / d, k
+
+    # C = (1 - R - K) / (1 - K), with an epsilon guard for pure black (1 - K = 0)
+    eps = 1e-10
+    c = (1.0 - r - k) / (1.0 - k + eps)
+    m = (1.0 - g - k) / (1.0 - k + eps)
+    y = (1.0 - b - k) / (1.0 - k + eps)
+    return c, m, y, k
 
 
 def cmyk_to_rgb(c, m, y, k):
-    """Reconstruct uint8 RGB: 255 * (1 - C) * (1 - K)."""
-    cmy = np.stack([c, m, y], axis=-1)
-    rgb = 255.0 * (1.0 - cmy) * (1.0 - k[..., None])
-    return np.clip(np.round(rgb), 0, 255).astype(np.uint8)
+    """Reconstructed RGB = 255 * (1 - C) * (1 - K)"""
+    cmyk_image = cv2.merge([c, m, y, k])
+    reconstructed_rgb = 255.0 * (1.0 - cmyk_image[..., :3]) * (1.0 - cmyk_image[..., 3:])
+    return np.round(reconstructed_rgb).astype(np.uint8)
 
 
+# ============================================================================
+# 4. STUDENT PRACTICE TASK: SINGLE-PIXEL CMYK CONVERTER
+# ============================================================================
 def rgb_to_cmyk(r, g, b):
-    """Single-pixel converter (inputs 0-255, outputs 0.0-1.0), as in the student task."""
+    # Normalize inputs to 0.0 - 1.0
     rn, gn, bn = r / 255.0, g / 255.0, b / 255.0
-    k = 1.0 - max(rn, gn, bn)
-    d = 1.0 - k + EPS
-    return (1.0 - rn - k) / d, (1.0 - gn - k) / d, (1.0 - bn - k) / d, k
+
+    # Calculate K (Black)
+    k_val = 1.0 - max(rn, gn, bn)
+
+    # Denominator with epsilon guard for black pixels (k_val = 1.0)
+    denominator = 1.0 - k_val + 1e-10
+
+    # Calculate C, M, Y
+    c_val = (1.0 - rn - k_val) / denominator
+    m_val = (1.0 - gn - k_val) / denominator
+    y_val = (1.0 - bn - k_val) / denominator
+    return c_val, m_val, y_val, k_val
 
 
-BENCHMARK_COLORS = [
+# Test with standard benchmark colors
+test_colors = [
     ("Pure White", (255, 255, 255)),
     ("Pure Black", (0, 0, 0)),
-    ("Pure Red", (255, 0, 0)),
+    ("Pure Red",   (255, 0, 0)),
     ("Pure Green", (0, 255, 0)),
-    ("Pure Blue", (0, 0, 255)),
-    ("Yellow", (255, 255, 0)),
+    ("Pure Blue",  (0, 0, 255)),
+    ("Yellow",     (255, 255, 0)),
 ]
 
 
 def run_benchmarks():
     rows = []
-    for name, (r, g, b) in BENCHMARK_COLORS:
-        c, m, y, k = rgb_to_cmyk(r, g, b)
-        rows.append({"name": name, "rgb": [r, g, b],
-                     "cmyk": [round(float(v), 4) for v in (c, m, y, k)]})
+    for name, (cr, cg, cb) in test_colors:
+        c_out, m_out, y_out, k_out = rgb_to_cmyk(cr, cg, cb)
+        rows.append({"name": name, "rgb": [cr, cg, cb],
+                     "cmyk": [round(float(v), 4) for v in (c_out, m_out, y_out, k_out)]})
     return rows
