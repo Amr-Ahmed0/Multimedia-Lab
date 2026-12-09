@@ -103,8 +103,26 @@ cmyk_uint8 = np.round(cmyk_image * 255.0).astype(np.uint8)
 # ============================================================================
 # 4. CMYK DISPLAY & PREVIEW TRAP
 # ============================================================================
-# Note: plt.imshow treats any 4-channel array as RGBA (K treated as Alpha).
-# To accurately preview real CMYK inks, we plot each ink separation individually:
+# Show the CMYK result next to the original, like the CMY figure above, so
+# the CMY and CMYK outputs can be compared side by side.
+# NOTE (preview trap): plt.imshow treats any 4-channel array as RGBA, so the
+# K channel is read as Alpha (transparency) here — this is a quick preview,
+# not a true CMYK render. For the accurate ink view, plot each separation
+# individually (below) with cmap="gray_r".
+plt.figure(figsize=(10, 4))
+plt.subplot(1, 2, 1)
+plt.imshow(rgb_image)
+plt.title("Original Image (RGB)")
+plt.axis("off")
+
+plt.subplot(1, 2, 2)
+plt.imshow(cmyk_uint8)
+plt.title("CMYK Image (4-Channel Preview)")
+plt.axis("off")
+plt.tight_layout()
+plt.show()
+
+# To accurately preview real CMYK inks, plot each ink separation individually:
 
 fig, axes = plt.subplots(1, 4, figsize=(14, 3.5))
 channels = [("Cyan (C)", c), ("Magenta (M)", m), ("Yellow (Y)", y), ("Black (K)", k)]

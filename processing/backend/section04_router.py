@@ -17,7 +17,7 @@ if SECTION04_DIR not in sys.path:
     sys.path.insert(0, SECTION04_DIR)
 
 from section04_engine import (  # noqa: E402
-    decode_image, bgr_to_cmy, bgr_to_cmyk, cmyk_to_rgb, run_benchmarks
+    decode_image, bgr_to_cmy, bgr_to_cmyk, cmyk_to_rgb, cmyk_4channel_preview, run_benchmarks
 )
 
 router = APIRouter(prefix="/api/section04", tags=["Section 04 - Color Models"])
@@ -87,7 +87,7 @@ async def analyze(image_id: str = Form(...)):
         "shape": list(bgr.shape),
         "original": image_store.png_uri(bgr),
         "cmy": image_store.png_uri(cv2.cvtColor(cmy, cv2.COLOR_RGB2BGR)),
-        "composite": image_store.png_uri(cv2.cvtColor(rec, cv2.COLOR_RGB2BGR)),
+        "composite": image_store.png_uri(cv2.cvtColor(cmyk_4channel_preview(c, m, y, k), cv2.COLOR_RGB2BGR)),
         "plates": {n: image_store.png_uri(np.round((1.0 - np.clip(ch, 0, 1)) * 255).astype(np.uint8))
                    for n, ch in zip("cmyk", (c, m, y, k))},
         "avg": {"c": round(float(cmy[..., 0].mean()) / 255 * 100, 1),

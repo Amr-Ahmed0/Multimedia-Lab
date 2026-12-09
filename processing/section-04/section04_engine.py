@@ -79,6 +79,21 @@ def cmyk_to_rgb(c, m, y, k):
     return np.round(reconstructed_rgb).astype(np.uint8)
 
 
+def cmyk_4channel_preview(c, m, y, k):
+    """CMYK image as matplotlib shows the 4-channel array: plt.imshow reads
+    it as RGBA, so K becomes the alpha (transparency) over a white
+    background. Result = (C, M, Y) * K + (1 - K) on white.
+
+    This is the "CMYK Image (4-Channel Preview)" figure of the lecture
+    script (session06_color_models.py, Section 4) — the pale, washed-out
+    look the doctor expects — NOT reflected light and NOT the ink-amount
+    view. The photo-accurate reconstruction is cmyk_to_rgb (card 3).
+    """
+    cmy = cv2.merge([c, m, y])
+    preview = cmy * k[..., None] + (1.0 - k)[..., None]
+    return np.round(preview * 255.0).astype(np.uint8)
+
+
 # ============================================================================
 # 4. STUDENT PRACTICE TASK: SINGLE-PIXEL CMYK CONVERTER
 # ============================================================================
