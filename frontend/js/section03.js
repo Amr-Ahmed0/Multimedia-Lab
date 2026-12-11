@@ -461,7 +461,6 @@ function renderMaskedHistogram() {
 
   const { padL, padT, plotW, plotH } = drawHistogramGrid(ctxPlot, pw, ph, maxVal, 256);
 
-  ctx.strokeStyle = '#FBBF24';
   ctxPlot.strokeStyle = '#FBBF24';
   ctxPlot.lineWidth = 2;
   ctxPlot.beginPath();
@@ -485,7 +484,7 @@ function renderMaskedHistogram() {
 
   if (maskTypeEl) maskTypeEl.textContent = sec3State.maskType === 'square' ? 'Square (50:150 ROI)' : 'Top Half (H/2)';
   if (maskPixelsEl) maskPixelsEl.textContent = `${activePixels.toLocaleString()} px`;
-  if (pctEl) pctEl.textContent = `${pct}% of image`;
+  if (maskPctEl) maskPctEl.textContent = `${pct}% of image`;
 }
 
 /**
